@@ -1,7 +1,8 @@
-#!/usr/bin/env bash
-set -euo pipefail
+#!/usr/bin/env sh
+set -eu
 
 APP_DIR="${APP_DIR:-/opt/vps-xray-panel}"
+REPO="${REPO:-fucakine/blessing-panel}"
 
 echo "=== Blessing运维面板 Linux 通用安装脚本 (Debian/Ubuntu/CentOS/Rocky/Alma/Fedora/Alpine) ==="
 
@@ -23,7 +24,7 @@ echo "将使用监听端口: $PORT"
 
 if command -v apt-get >/dev/null 2>&1; then
   apt-get update -y
-  apt-get install -y curl ca-certificates gnupg build-essential python3 openssl
+  apt-get install -y curl tar ca-certificates gnupg build-essential python3 openssl
   if ! command -v node >/dev/null 2>&1 || [ "$(node -v | sed 's/v//;s/\..*//')" -lt 18 ]; then
     echo "[1/4] Installing Node.js 20 (apt)..."
     curl -fsSL https://deb.nodesource.com/setup_20.x | bash -
@@ -32,7 +33,7 @@ if command -v apt-get >/dev/null 2>&1; then
     echo "[1/4] Node.js $(node -v) already installed."
   fi
 elif command -v dnf >/dev/null 2>&1; then
-  dnf install -y curl ca-certificates gcc gcc-c++ make python3 openssl
+  dnf install -y curl tar ca-certificates gcc gcc-c++ make python3 openssl
   if ! command -v node >/dev/null 2>&1 || [ "$(node -v | sed 's/v//;s/\..*//')" -lt 18 ]; then
     echo "[1/4] Installing Node.js 20 (dnf)..."
     curl -fsSL https://rpm.nodesource.com/setup_20.x | bash -
@@ -41,7 +42,7 @@ elif command -v dnf >/dev/null 2>&1; then
     echo "[1/4] Node.js $(node -v) already installed."
   fi
 elif command -v yum >/dev/null 2>&1; then
-  yum install -y curl ca-certificates gcc gcc-c++ make python3 openssl
+  yum install -y curl tar ca-certificates gcc gcc-c++ make python3 openssl
   if ! command -v node >/dev/null 2>&1 || [ "$(node -v | sed 's/v//;s/\..*//')" -lt 18 ]; then
     echo "[1/4] Installing Node.js 20 (yum)..."
     curl -fsSL https://rpm.nodesource.com/setup_20.x | bash -
@@ -51,14 +52,28 @@ elif command -v yum >/dev/null 2>&1; then
   fi
 elif command -v apk >/dev/null 2>&1; then
   echo "[1/4] Installing Node.js & build tools (apk)..."
-  apk add --no-cache nodejs npm python3 make g++ sqlite-dev openssl curl ca-certificates bash
+  apk add --no-cache nodejs npm python3 make g++ sqlite-dev openssl curl tar ca-certificates bash
 else
   echo "不支持的包管理器，请使用 Debian/Ubuntu/CentOS/Rocky/AlmaLinux/Fedora/Alpine 或手动安装 Node.js 20。" >&2
   exit 1
 fi
 
 mkdir -p "$APP_DIR"
-cp -r ./* "$APP_DIR"/
+if [ -f "./package.json" ] && [ -d "./src" ]; then
+  cp -r ./* "$APP_DIR"/
+else
+  echo "[2/4] Downloading Blessing运维面板 from GitHub ($REPO)..."
+  TMP_TAR=$(mktemp /tmp/blessing-panel.XXXXXX.tar.gz)
+  TAR_URL="https://github.com/${REPO}/archive/refs/heads/main.tar.gz"
+  LATEST_TAG=$(curl -fsSL "https://api.github.com/repos/${REPO}/releases/latest" 2>/dev/null | sed -n 's/.*"tag_name":[[:space:]]*"\([^"]*\)".*/\1/p' | head -n 1 || true)
+  if [ -n "$LATEST_TAG" ]; then
+    TAR_URL="https://github.com/${REPO}/archive/refs/tags/${LATEST_TAG}.tar.gz"
+    echo "使用最新发布版本: $LATEST_TAG"
+  fi
+  curl -fsSL "$TAR_URL" -o "$TMP_TAR"
+  tar -xzf "$TMP_TAR" -C "$APP_DIR" --strip-components=1
+  rm -f "$TMP_TAR"
+fi
 cd "$APP_DIR"
 
 echo "[2/4] Installing dependencies & building..."

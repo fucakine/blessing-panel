@@ -26,16 +26,32 @@
 
 ## 部署方式一：Linux 服务器（Debian / Ubuntu / CentOS / Rocky / AlmaLinux / Fedora / Alpine）
 
+### 一键远程安装（推荐，无需提前克隆仓库）
+
+使用 `curl`（安装过程中将交互提示输入监听端口，默认 `13000`）：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/fucakine/blessing-panel/main/deploy/install.sh | sudo sh
+```
+
+或使用 `wget`：
+
+```bash
+wget -qO- https://raw.githubusercontent.com/fucakine/blessing-panel/main/deploy/install.sh | sudo sh
+```
+
+或非交互指定端口直接安装：
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/fucakine/blessing-panel/main/deploy/install.sh | sudo PORT=13000 sh
+```
+
+### 本地源码安装
+
 ```bash
 # 1. 进入项目目录并运行通用安装脚本（安装过程中将交互提示输入监听端口，默认 13000）
 chmod +x deploy/install.sh
 sudo ./deploy/install.sh
-```
-
-或非交互指定端口安装：
-
-```bash
-sudo PORT=13000 ./deploy/install.sh
 ```
 
 或手动运行开发模式：
