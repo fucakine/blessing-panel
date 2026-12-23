@@ -19,8 +19,31 @@
 5. **面板管理**
    - 登录认证与密码修改（PBKDF2-SHA256 + HMAC-SHA256 JWT）。
    - 多用户角色授权（`admin` / `operator` / `viewer`）。
-   - 面板设置（标题、会话有效期、自助注册开关、Workers SSH 中继配置）。
+   - 面板设置（标题、会话有效期、监听端口修改、GitHub 在线检查更新与一键升级、重启面板/本机、Workers SSH 中继配置）。
+   - 配置管理（全量配置导入导出备份，跨环境自动重加密凭据）。
    - SSL 证书托管与到期管理，以及操作审计日志。
+
+---
+
+## 界面预览（示例数据）
+
+### 1. 仪表盘（实时监控 & SLA 在线率）
+![仪表盘](docs/screenshots/01-dashboard.png)
+
+### 2. 资产管理（VPS 列表、流量周期与服务商图标）
+![资产管理](docs/screenshots/02-vps.png)
+
+### 3. 域名管理（WHOIS 信息、隐私保护与注册商图标）
+![域名管理](docs/screenshots/03-domains.png)
+
+### 4. 节点部署（模板管理 & Xray 节点下发）
+![节点部署](docs/screenshots/04-nodes.png)
+
+### 5. 订阅管理（多格式订阅输出）
+![订阅管理](docs/screenshots/05-subscriptions.png)
+
+### 6. 面板管理（基础设置、端口修改、在线升级与系统维护）
+![面板管理](docs/screenshots/06-admin-settings.png)
 
 ---
 
