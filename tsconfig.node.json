@@ -1,0 +1,21 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "outDir": "dist",
+    "rootDir": "src",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "types": ["@cloudflare/workers-types", "node"]
+  },
+  "include": [
+    "src/server.ts",
+    "src/app.ts",
+    "src/types/**/*",
+    "src/db/adapter.ts",
+    "src/db/sqlite.ts",
+    "src/db/migrate.ts",
+    "src/utils/**/*",
+    "src/services/**/*",
+    "src/routes/**/*"
+  ]
+}

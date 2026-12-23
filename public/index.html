@@ -1,0 +1,647 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Blessing运维面板</title>
+  <link rel="icon" type="image/x-icon" href="/favicon.ico" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
+  <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+  <link rel="stylesheet" href="/styles.css" />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/css/xterm.min.css" />
+</head>
+<body>
+  <!-- Login View -->
+  <div id="login-view" class="login-wrapper">
+    <div class="login-card">
+      <div class="brand-row">
+        <img src="/logo-64.png" alt="Blessing运维面板" class="brand-logo" />
+        <div>
+          <h1>Blessing运维面板</h1>
+          <p class="muted">Cloudflare Workers &amp; Debian/Ubuntu 双栈运维面板</p>
+        </div>
+      </div>
+      <form id="login-form">
+        <div class="form-group">
+          <label>用户名</label>
+          <input type="text" id="login-username" value="admin" required autocomplete="username" />
+        </div>
+        <div class="form-group">
+          <label>密码</label>
+          <input type="password" id="login-password" placeholder="默认密码: admin123" required autocomplete="current-password" />
+        </div>
+        <div id="login-error" class="error-banner hidden"></div>
+        <button type="submit" class="btn btn-primary btn-full">登录面板</button>
+      </form>
+      <p class="muted small mt-12">首次登录默认账号 <code>admin</code> / <code>admin123</code>，登录后请及时在面板管理中修改密码。</p>
+    </div>
+  </div>
+
+  <!-- Main App Shell -->
+  <div id="app-view" class="app-shell hidden">
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <img src="/logo-64.png" alt="Blessing运维面板" class="brand-logo sm" />
+        <div class="sidebar-brand-meta">
+          <div id="panel-title-text" class="sidebar-title">Blessing运维面板</div>
+        </div>
+        <button type="button" id="btn-toggle-sidebar" class="btn-sidebar-toggle" title="收起/展开侧边栏">«</button>
+      </div>
+
+      <nav class="nav-list">
+        <button class="nav-item active" data-tab="dashboard" title="仪表盘"><span class="nav-icon">📊</span><span class="nav-text">仪表盘</span></button>
+        <button class="nav-item" data-tab="vps" title="资产管理"><span class="nav-icon">🖥️</span><span class="nav-text">资产管理</span></button>
+        <button class="nav-item" data-tab="domains" title="域名管理"><span class="nav-icon">🌐</span><span class="nav-text">域名管理</span></button>
+        <button class="nav-item" data-tab="software" title="软件管理"><span class="nav-icon">📦</span><span class="nav-text">软件管理</span></button>
+        <button class="nav-item" data-tab="nodes" title="节点部署"><span class="nav-icon">🚀</span><span class="nav-text">节点部署</span></button>
+        <button class="nav-item" data-tab="subscriptions" title="订阅管理"><span class="nav-icon">🔗</span><span class="nav-text">订阅管理</span></button>
+        <button class="nav-item" data-tab="admin" title="面板管理"><span class="nav-icon">⚙️</span><span class="nav-text">面板管理</span></button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="user-info">
+          <span id="current-user-name">-</span>
+          <span id="current-user-role" class="badge">-</span>
+        </div>
+        <div class="row gap-8 mt-8">
+          <button id="btn-change-pwd" class="btn btn-ghost btn-sm">改密</button>
+          <button id="btn-logout" class="btn btn-ghost btn-sm">退出</button>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <!-- Dashboard (Overview + Real-time Monitor & SLA) -->
+      <section id="tab-dashboard" class="tab-panel active">
+        <div class="page-header">
+          <h2>仪表盘</h2>
+          <div class="row gap-12 wrap">
+            <label class="row gap-8" style="cursor:pointer">
+              <input type="checkbox" id="monitor-auto-refresh" checked style="width:auto" />
+              <span class="small">自动刷新 (5s)</span>
+            </label>
+            <button class="btn btn-primary btn-sm" id="btn-monitor-ssh-pull">SSH 保底拉取一次</button>
+            <button class="btn btn-secondary btn-sm" id="btn-monitor-refresh">立即刷新</button>
+            <button class="btn btn-secondary btn-sm" id="btn-toggle-monitor-cfg">探针配置</button>
+            <button class="btn btn-secondary btn-sm" onclick="window.appRefresh()">刷新总览</button>
+          </div>
+        </div>
+
+        <div class="stats-grid" id="dashboard-stats"></div>
+
+        <div id="monitor-cfg-card" class="card hidden" style="margin-top:16px;margin-bottom:16px">
+          <h3>探针与采集配置</h3>
+          <p class="muted small mt-4">
+            请先选择你的面板部署方式，一键套用推荐参数（可再微调）：
+          </p>
+          <div class="row wrap gap-8 mt-8" id="monitor-preset-bar">
+            <button type="button" class="btn btn-secondary btn-sm" data-preset="home_tunnel">🏠 家宽/内网 (CF Tunnel)</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-preset="public_vps">🖥️ 公网独立 VPS</button>
+            <button type="button" class="btn btn-secondary btn-sm" data-preset="cf_workers">☁️ CF Workers + D1</button>
+            <button type="button" class="btn btn-ghost btn-sm" data-preset="home_pull">🔒 无域名内网 (SSH 保底拉取)</button>
+          </div>
+          <div id="monitor-preset-guide" class="muted small mt-8" style="padding:8px 10px;border-radius:6px;background:rgba(15,22,40,0.6);border:1px solid var(--border);line-height:1.6">
+            选择上方部署场景即可自动填入对应间隔与模式，并提示所需注意事项。
+          </div>
+          <form id="monitor-cfg-form" class="mt-12">
+            <div class="grid-2">
+              <div class="form-group">
+                <label>采集模式</label>
+                <select id="cfg-monitor-mode" name="monitorMode">
+                  <option value="push">探针主动上报 (Push，推荐公网/Workers 面板)</option>
+                  <option value="ssh_pull">SSH 保底拉取 (Pull，适用内网面板)</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label>本地采集间隔 (秒，默认 5s)</label>
+                <input type="text" inputmode="numeric" id="cfg-agent-interval" name="agentIntervalSec" value="5" />
+              </div>
+              <div class="form-group">
+                <label>批量上报间隔 (秒，CF 默认 300s / Node 默认 5s)</label>
+                <input type="text" inputmode="numeric" id="cfg-agent-report-interval" name="agentReportIntervalSec" value="5" />
+                <div class="muted small mt-4" id="cfg-offline-threshold-hint">离线判定阈值: 30 秒</div>
+              </div>
+              <div class="form-group">
+                <label>探针上报基准 URL (Push 模式使用)</label>
+                <input type="text" id="cfg-agent-url" name="agentReportUrl" placeholder="例如 https://panel.yourdomain.com 或 http://192.168.0.21:13000" />
+              </div>
+            </div>
+            <div class="row between wrap gap-8">
+              <label class="row gap-8" style="cursor:pointer">
+                <input type="checkbox" id="cfg-apply-installed" name="applyToInstalled" style="width:auto" />
+                <span class="small">保存后同步更新并重启已安装的探针</span>
+              </label>
+              <button type="submit" class="btn btn-primary btn-sm" id="btn-save-monitor-cfg">保存探针配置</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="card mt-16">
+          <div class="row between mb-12">
+            <h3>实时监控 &amp; SLA 在线率</h3>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>服务器</th>
+                  <th>探针状态</th>
+                  <th>CPU</th>
+                  <th>内存</th>
+                  <th>存储</th>
+                  <th>实时网速</th>
+                  <th>累计流量</th>
+                  <th>平均负载 / 在线时长</th>
+                  <th>SLA (24h / 7d / 30d)</th>
+                  <th>历史趋势</th>
+                </tr>
+              </thead>
+              <tbody id="monitor-table-body"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card mt-16">
+          <h3>环境与架构说明</h3>
+          <p class="muted mt-8" id="runtime-info-desc"></p>
+        </div>
+      </section>
+
+      <!-- VPS Management -->
+      <section id="tab-vps" class="tab-panel">
+        <div class="page-header">
+          <h2>资产管理</h2>
+          <div class="row gap-8 wrap">
+            <select id="vps-group-filter" style="width:auto;min-width:140px">
+              <option value="">全部隶属节点</option>
+            </select>
+            <input type="text" id="vps-search" placeholder="搜索名称 / IP / 地区 / 服务商" style="width:220px" />
+            <button class="btn btn-primary" id="btn-add-vps">+ 添加主机</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>服务器名 / 隶属节点 <button type="button" class="sort-btn" data-table="vps" data-sort="name" title="按服务器名排序">⇅</button></th>
+                  <th>IP/凭据信息</th>
+                  <th>主机信息</th>
+                  <th>地理位置 / 网络信息</th>
+                  <th>服务信息 <button type="button" class="sort-btn" data-table="vps" data-sort="expires_at" title="按到期日排序">⇅</button></th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody id="vps-table-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Domain Management -->
+      <section id="tab-domains" class="tab-panel">
+        <div class="page-header">
+          <h2>域名管理</h2>
+          <div class="row gap-8 wrap">
+            <input type="text" id="domain-search" placeholder="搜索域名 / 注册商 / 备注" style="width:220px" />
+            <button class="btn btn-secondary" id="btn-refresh-all-whois">批量刷新 WHOIS</button>
+            <button class="btn btn-primary" id="btn-add-domain">+ 添加域名</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>域名 <button type="button" class="sort-btn" data-table="domains" data-sort="domain" title="按域名排序">⇅</button></th>
+                  <th>主要 WHOIS 信息 (状态 / NS)</th>
+                  <th>隐私保护</th>
+                  <th>到期日期 <button type="button" class="sort-btn" data-table="domains" data-sort="expires_at" title="按到期日期排序">⇅</button></th>
+                  <th>注册 / 更新日期</th>
+                  <th>注册商</th>
+                  <th>备注</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody id="domains-table-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Software Management -->
+      <section id="tab-software" class="tab-panel">
+        <div class="page-header">
+          <h2>软件管理</h2>
+          <div class="subtabs" style="margin:0">
+            <button class="subtab active" data-sw="xray">Xray</button>
+            <button class="subtab" data-sw="nexttrace">NextTrace</button>
+            <button class="subtab" data-sw="agent">BlessingAgent (监控探针)</button>
+          </div>
+        </div>
+        <div class="card">
+          <div class="row between wrap gap-12">
+            <div>
+              <strong id="sw-target-label">Xray 批量管理</strong>
+              <span class="muted small">选择下方 VPS 后可执行安装、更新、版本切换或卸载</span>
+            </div>
+            <div class="row gap-8 wrap">
+              <button class="btn btn-primary" data-sw-action="install">批量安装</button>
+              <button class="btn btn-secondary" id="btn-sw-update" data-sw-action="update">批量更新</button>
+              <button class="btn btn-secondary" id="btn-sw-restart" data-sw-action="restart">批量重启</button>
+              <button class="btn btn-secondary" data-sw-action="status">检查状态</button>
+              <button class="btn btn-danger" data-sw-action="uninstall">批量卸载</button>
+            </div>
+          </div>
+
+          <div id="sw-version-row" class="row gap-8 wrap mt-12" style="padding-top:12px;border-top:1px solid var(--border)">
+            <span class="muted small">版本切换：</span>
+            <select id="sw-version-select" style="width:auto;min-width:170px"></select>
+            <input type="text" id="sw-version-custom" placeholder="或手动输入版本号 (如 v1.8.24)" style="width:220px" />
+            <button class="btn btn-primary btn-sm" id="btn-sw-switch">批量切换版本</button>
+          </div>
+
+          <div id="software-vps-checklist" class="checklist-grid mt-12"></div>
+        </div>
+
+        <div class="card mt-16">
+          <h3>最近执行任务</h3>
+          <div id="software-tasks-list" class="mt-12"></div>
+        </div>
+      </section>
+
+      <!-- Node Deployment -->
+      <section id="tab-nodes" class="tab-panel">
+        <div class="page-header">
+          <h2>模板批量部署节点</h2>
+          <button class="btn btn-secondary" id="btn-add-template">+ 新建模板</button>
+        </div>
+
+        <div class="grid-2">
+          <div class="card">
+            <h3>1. 选择模板与参数</h3>
+            <div class="form-group mt-12">
+              <label>节点模板</label>
+              <select id="deploy-template-select"></select>
+              <p id="deploy-template-desc" class="muted small mt-4"></p>
+            </div>
+            <div class="grid-2">
+              <div class="form-group">
+                <label>监听端口</label>
+                <input type="text" inputmode="numeric" id="deploy-port" value="443" placeholder="443" />
+              </div>
+              <div class="form-group">
+                <label>节点名称前缀 (可选)</label>
+                <input type="text" id="deploy-prefix" placeholder="例如 HK / JP" />
+              </div>
+            </div>
+            <div class="grid-2">
+              <div class="form-group">
+                <label>SNI / Reality 伪装域名</label>
+                <select id="deploy-sni-select">
+                  <option value="www.fastly.com" selected>www.fastly.com (默认推荐)</option>
+                  <option value="www.apple.com">www.apple.com</option>
+                  <option value="www.amazon.com">www.amazon.com</option>
+                  <option value="www.microsoft.com">www.microsoft.com</option>
+                  <option value="www.icloud.com">www.icloud.com</option>
+                  <option value="aws.amazon.com">aws.amazon.com</option>
+                  <option value="cdn.jsdelivr.net">cdn.jsdelivr.net</option>
+                  <option value="www.cloudflare.com">www.cloudflare.com</option>
+                  <option value="__custom__">自定义域名...</option>
+                </select>
+                <input type="text" id="deploy-sni" class="hidden mt-4" value="www.fastly.com" placeholder="输入自定义伪装域名" />
+              </div>
+              <div class="form-group">
+                <label>WebSocket 路径 (WS 模板用)</label>
+                <input type="text" id="deploy-path" placeholder="/vless-ws" />
+              </div>
+            </div>
+            <div class="form-group">
+              <label>选择要部署的 VPS</label>
+              <div id="deploy-vps-checklist" class="checklist-grid mt-4"></div>
+            </div>
+            <button class="btn btn-primary btn-full mt-12" id="btn-deploy-batch">一键批量部署节点</button>
+            <div id="deploy-results" class="mt-12"></div>
+          </div>
+
+          <div class="card">
+            <div class="row between wrap gap-8">
+              <h3>2. 已部署节点列表</h3>
+              <button class="btn btn-secondary btn-sm" id="btn-sync-node-stats">刷新流量统计</button>
+            </div>
+            <div class="table-wrap mt-12">
+              <table>
+                <thead>
+                  <tr>
+                    <th>节点名称</th>
+                    <th>协议</th>
+                    <th>地址:端口</th>
+                    <th>流量统计 (上传 / 下载 / 总计)</th>
+                    <th>操作</th>
+                  </tr>
+                </thead>
+                <tbody id="nodes-table-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Subscriptions -->
+      <section id="tab-subscriptions" class="tab-panel">
+        <div class="page-header">
+          <h2>订阅链接管理</h2>
+          <button class="btn btn-primary" id="btn-add-sub">+ 新建订阅</button>
+        </div>
+        <div class="card">
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>订阅名称</th>
+                  <th>访问次数</th>
+                  <th>状态</th>
+                  <th>订阅链接 (Base64 / Clash / Sing-box)</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody id="subs-table-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- Admin / Panel Management -->
+      <section id="tab-admin" class="tab-panel">
+        <div class="page-header">
+          <h2>面板管理</h2>
+        </div>
+
+        <div class="subtabs">
+          <button class="subtab active" data-admintab="users">授权与用户</button>
+          <button class="subtab" data-admintab="host">本机信息</button>
+          <button class="subtab" data-admintab="settings">面板基础设置</button>
+          <button class="subtab" data-admintab="relay">SSH 中继设置</button>
+          <button class="subtab" data-admintab="ssl">SSL 证书管理</button>
+          <button class="subtab" data-admintab="backup">配置管理</button>
+          <button class="subtab" data-admintab="audit">审计日志</button>
+        </div>
+
+        <div id="admin-host" class="admin-panel card mt-12">
+          <div class="row between mb-12">
+            <h3>面板机本机信息与功能支持</h3>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-refresh-host-info">刷新检测</button>
+          </div>
+          <div id="host-info-content" class="muted">加载中...</div>
+        </div>
+
+        <div id="admin-users" class="admin-panel active card mt-12">
+          <div class="row between">
+            <h3>用户与角色授权</h3>
+            <button class="btn btn-primary btn-sm" id="btn-add-user">+ 新建用户</button>
+          </div>
+          <div class="table-wrap mt-12">
+            <table>
+              <thead>
+                <tr>
+                  <th>用户名</th>
+                  <th>角色</th>
+                  <th>状态</th>
+                  <th>最近登录</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody id="users-table-body"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="admin-settings" class="admin-panel card mt-12">
+          <h3>面板基础设置</h3>
+          <form id="settings-form" class="mt-12">
+            <div class="grid-2">
+              <div class="form-group">
+                <label>面板名称</label>
+                <input type="text" name="panel_title" />
+              </div>
+              <div class="form-group">
+                <label>会话有效期 (小时)</label>
+                <input type="number" name="session_ttl_hours" />
+              </div>
+              <div class="form-group">
+                <label>允许自助注册</label>
+                <select name="allow_registration">
+                  <option value="false">关闭</option>
+                  <option value="true">开启 (默认 viewer 角色)</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label>ACME 通知邮箱</label>
+                <input type="email" name="acme_email" placeholder="admin@example.com" />
+              </div>
+              <div class="form-group">
+                <label>国内 IP 定位源 (CN 出口精确定位)</label>
+                <select name="cn_geo_source" id="cn-geo-source-select">
+                  <option value="baidu">百度开放接口 (opendata.baidu.com，推荐)</option>
+                  <option value="pconline">太平洋电脑网 (whois.pconline.com.cn)</option>
+                  <option value="custom">自定义接口 URL</option>
+                  <option value="off">关闭专用源 (仅用海外多源投票)</option>
+                </select>
+              </div>
+            </div>
+            <div id="cn-geo-custom-wrap" class="grid-2 hidden">
+              <div class="form-group">
+                <label>自定义国内 IP 接口 URL</label>
+                <input type="text" name="cn_geo_custom_url" placeholder="支持 {ip} 占位符，如 https://api.example.com/ip?ip={ip}" />
+              </div>
+              <div class="form-group">
+                <label>自定义 JSON 字段路径 (可选)</label>
+                <input type="text" name="cn_geo_custom_field" placeholder="留空自动识别，或填如 data.0.location / data.city" />
+              </div>
+            </div>
+            <button type="submit" class="btn btn-primary">保存基础设置</button>
+          </form>
+          <div id="panel-port-section" class="hidden">
+            <div class="section-divider" style="margin-top:20px">监听端口</div>
+            <div class="row gap-12 wrap" style="align-items:center">
+              <input type="number" id="panel-port-input" min="1" max="65535" style="width:140px" placeholder="13000" />
+              <button type="button" id="btn-save-panel-port" class="btn btn-secondary">修改端口并重启</button>
+              <span class="muted small">仅 Node.js 本地部署支持；修改后会自动更新系统服务配置并重启面板。</span>
+            </div>
+          </div>
+          <div class="section-divider" style="margin-top:20px">版本更新</div>
+          <div class="row gap-12 wrap" style="align-items:center">
+            <span class="small">当前版本：<strong id="panel-current-ver">v0.1</strong></span>
+            <a href="https://github.com/fucakine/blessing-panel/releases" target="_blank" rel="noopener noreferrer" class="muted small">GitHub Releases</a>
+            <button type="button" id="btn-check-update" class="btn btn-secondary">🔍 检查更新</button>
+          </div>
+          <div id="update-check-result" class="hidden mt-8"></div>
+          <div class="section-divider" style="margin-top:20px">系统维护</div>
+          <div class="row gap-12 wrap" style="align-items:center">
+            <button type="button" id="btn-restart-panel" class="btn btn-warning">🔄 重启面板</button>
+            <button type="button" id="btn-reboot-host" class="btn btn-danger">⚠️ 重启本机</button>
+            <span class="muted small">重启面板仅重拉 Node 服务（约 2~5 秒）；重启本机将立即重启宿主机系统（仅 Debian/Ubuntu 本地部署支持）。</span>
+          </div>
+        </div>
+
+        <div id="admin-relay" class="admin-panel card mt-12">
+          <h3>Workers SSH 中继设置</h3>
+          <form id="relay-settings-form" class="mt-12">
+            <div class="grid-2">
+              <div class="form-group">
+                <label>SSH 中继服务 URL (Workers 模式用)</label>
+                <input type="text" name="ssh_relay_url" placeholder="http://中继IP:8788 或 https://relay.yourdomain.com" />
+              </div>
+              <div class="form-group">
+                <label>SSH 中继 Bearer Token (必填)</label>
+                <input type="text" class="masked-secret" name="ssh_relay_token" autocomplete="off" spellcheck="false" placeholder="必填密钥（用于鉴权及 AES-256-GCM 加密）" />
+              </div>
+            </div>
+            <button type="submit" class="btn btn-primary">保存中继设置</button>
+          </form>
+
+          <div class="section-divider" style="margin-top:20px">SSH 中继服务配置指南 &amp; 快速部署脚本</div>
+          <div class="muted small" style="line-height:1.7">
+            <div>• <strong>适用场景</strong>：仅当面板部署在 <strong>Cloudflare Workers + D1</strong> 模式时需要配置；当前若直接运行在 Debian/Ubuntu (Node.js) 上，面板已使用原生 <code>ssh2</code> 直连，<strong>无需配置中继</strong>。</div>
+            <div>• <strong>加密与安全</strong>：中继通信已内置 <strong>AES-256-GCM 端到端加密 + ±60s 时间戳防重放</strong>，密钥由 <code>Bearer Token</code> 派生，因此 <strong>Token 强制非空</strong>。即使直接走 <code>http://IP:8788</code> 也不会明文传输 SSH 凭据和命令（若再套 Nginx/CF Tunnel HTTPS 则为双层加密）。</div>
+            <div>• <strong>部署步骤</strong>：① 生成并复制下方一键脚本到可信 Debian/Ubuntu 服务器以 <code>root</code> 执行；② 将中继地址（如 <code>http://中继IP:8788</code> 或 <code>https://relay.yourdomain.com</code>，<strong>不要带 /exec</strong>）与相同的 <code>Bearer Token</code> 填入上方表单并保存。</div>
+            <div>• <strong>部署方式</strong>：建议在中继机保存为脚本文件后执行（例如 <code>nano install-relay.sh</code> 粘贴保存，再运行 <code>bash install-relay.sh</code>）；不建议在交互式 SSH 终端直接整段粘贴长脚本。</div>
+          </div>
+
+          <div class="grid-2 mt-12">
+            <div class="form-group">
+              <label>中继监听端口</label>
+              <input type="number" id="relay-gen-port" value="8788" min="1" max="65535" />
+            </div>
+            <div class="form-group">
+              <label>中继访问密钥 (Bearer Token)</label>
+              <div class="row gap-8">
+                <input type="text" id="relay-gen-token" placeholder="点击右侧生成随机强密钥" />
+                <button type="button" class="btn btn-secondary btn-sm" id="btn-relay-rand-token" style="white-space:nowrap">随机生成</button>
+              </div>
+            </div>
+          </div>
+          <div class="row between wrap gap-8 mb-8">
+            <span class="muted small">一键安装命令（自动保存密钥并生成 10 分钟一次性下载链接，下载后即失效）：</span>
+            <div class="row gap-8">
+              <button type="button" class="btn btn-primary btn-sm" id="btn-relay-cmd-curl">生成并复制 curl 命令</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-relay-cmd-wget">生成并复制 wget 命令</button>
+            </div>
+          </div>
+          <pre id="relay-oneliner-cmd" class="code-box mb-12" style="max-height:90px">点击上方「生成并复制 curl/wget 命令」生成一键下载安装命令</pre>
+          <div class="row between wrap gap-8 mb-8">
+            <span class="muted small">或手动保存完整脚本（点击右侧按钮复制并自动保存密钥）：</span>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-copy-relay-script">复制部署脚本</button>
+          </div>
+          <pre id="relay-install-script" class="code-box" style="max-height:280px"></pre>
+        </div>
+
+        <div id="admin-ssl" class="admin-panel card mt-12">
+          <div class="row between">
+            <h3>SSL 证书管理</h3>
+            <button class="btn btn-primary btn-sm" id="btn-add-ssl">+ 添加/上传证书</button>
+          </div>
+          <p class="muted small mt-8">
+            Debian/Ubuntu 可配合 Nginx + Certbot 自动签发；Cloudflare Workers 部署可直接使用 Cloudflare Universal SSL。此处可集中托管各节点域名证书与到期提醒。
+          </p>
+          <div class="table-wrap mt-12">
+            <table>
+              <thead>
+                <tr>
+                  <th>域名</th>
+                  <th>签发方式</th>
+                  <th>状态</th>
+                  <th>到期时间</th>
+                  <th>自动续期</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody id="ssl-table-body"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div id="admin-backup" class="admin-panel card mt-12">
+          <h3>配置管理（备份与迁移）</h3>
+          <p class="muted small mt-8">
+            支持将当前面板的 VPS 资产（含 SSH 凭据）、域名列表、节点模板、已部署节点、订阅配置、SSL 证书、面板设置、路由城市、图标缓存及用户账号导出为单个 JSON 备份文件，用于跨服务器或跨账号快速迁移。
+          </p>
+
+          <div class="section-divider">导出面板配置</div>
+          <div class="row gap-12 wrap" style="align-items:center">
+            <button type="button" id="btn-export-backup" class="btn btn-primary">📤 导出完整配置备份 (JSON)</button>
+            <span class="muted small">导出的凭据与证书私钥已自动解封，导入到新环境时将使用新环境的密钥重新加密，无需担心密钥不一致。</span>
+          </div>
+
+          <div class="section-divider" style="margin-top:24px">导入面板配置</div>
+          <div class="grid-2">
+            <div class="form-group">
+              <label>选择备份文件 (.json)</label>
+              <input type="file" id="backup-file-input" accept=".json,application/json" />
+            </div>
+            <div class="form-group">
+              <label>导入模式</label>
+              <select id="backup-import-mode">
+                <option value="merge">增量合并（保留现有数据，按 ID / 域名 / 键名更新或新增）</option>
+                <option value="overwrite">覆盖恢复（清空原有配置后完整还原，保留主机与节点关联）</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="row gap-8" style="cursor:pointer;justify-content:flex-start">
+              <input type="checkbox" id="backup-import-users" checked style="width:auto" />
+              <span class="small">同时导入用户账号（不会覆盖当前正在登录的管理员账号）</span>
+            </label>
+          </div>
+          <div id="backup-preview" class="code-box mb-12 hidden" style="max-height:180px"></div>
+          <button type="button" id="btn-import-backup" class="btn btn-warning" disabled>📥 开始导入配置</button>
+        </div>
+
+        <div id="admin-audit" class="admin-panel card mt-12">
+          <h3>操作审计日志</h3>
+          <div class="table-wrap mt-12">
+            <table>
+              <thead>
+                <tr>
+                  <th>时间</th>
+                  <th>用户</th>
+                  <th>动作</th>
+                  <th>目标</th>
+                  <th>详情</th>
+                  <th>IP</th>
+                </tr>
+              </thead>
+              <tbody id="audit-table-body"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Reusable Modal -->
+  <div id="modal-backdrop" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="row between">
+        <h3 id="modal-title">标题</h3>
+        <button class="btn btn-ghost btn-sm" id="modal-close">✕</button>
+      </div>
+      <div id="modal-body" class="mt-12"></div>
+    </div>
+  </div>
+
+  <!-- Floating Multi-Terminal Layer & Minimized Dock -->
+  <div id="terminal-windows-layer"></div>
+  <div id="terminal-dock" class="terminal-dock hidden"></div>
+
+  <!-- Global Route Hover Popover (avoids table overflow clipping) -->
+  <div id="global-route-popover" class="route-popover hidden"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/lib/xterm.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.10.0/lib/addon-fit.min.js"></script>
+  <script src="/vendor/qrcode.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

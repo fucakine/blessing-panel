@@ -1,0 +1,18 @@
+name = "vps-xray-panel"
+main = "src/worker.ts"
+compatibility_date = "2024-12-01"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "vps-panel-db"
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+
+[vars]
+RUNTIME_ENV = "cloudflare-workers"
+# Set secrets via:
+# wrangler secret put JWT_SECRET
+# wrangler secret put ENCRYPTION_KEY
